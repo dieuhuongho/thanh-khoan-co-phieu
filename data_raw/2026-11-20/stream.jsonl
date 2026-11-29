@@ -1,0 +1,3 @@
+{"recv_ts": "2026-11-20T08:27:09.253107+07:00", "event": "connect", "provider": "SSI FastConnect", "symbols": 1559}
+{"recv_ts": "2026-11-20T09:00:24.047991+07:00", "event": "master_loaded", "provider": "SSI FastConnect", "symbols": 1519}
+{"recv_ts": "2026-11-20T15:05:00.423144+07:00", "event": "stop", "provider": "SSI FastConnect", "vn30_snapshots": 4379, "market_snapshots": 365, "messages": 1319192}

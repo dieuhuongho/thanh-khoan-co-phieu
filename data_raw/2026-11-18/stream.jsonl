@@ -1,0 +1,5 @@
+{"recv_ts": "2026-11-18T06:56:35.407250+07:00", "event": "connect", "provider": "SSI FastConnect", "symbols": 1559}
+{"recv_ts": "2026-11-18T09:00:12.362189+07:00", "event": "master_loaded", "provider": "SSI FastConnect", "symbols": 1517}
+{"recv_ts": "2026-11-18T10:16:20.540852+07:00", "event": "stop", "provider": "SSI FastConnect", "vn30_snapshots": 915, "market_snapshots": 76, "messages": 431869}
+{"recv_ts": "2026-11-18T10:18:57.631103+07:00", "event": "connect", "provider": "SSI FastConnect", "symbols": 1559}
+{"recv_ts": "2026-11-18T15:05:00.297089+07:00", "event": "stop", "provider": "SSI FastConnect", "vn30_snapshots": 3432, "market_snapshots": 286, "messages": 953893}

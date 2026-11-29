@@ -1,6 +1,4 @@
 .env
-data_raw/
-data_clean/
 logs/
 nop_bai/
 *.zip
