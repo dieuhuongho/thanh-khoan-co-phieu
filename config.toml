@@ -1,0 +1,26 @@
+# Hai giao diện: tối "Cinnabar" và sáng. Người xem đổi ở menu ⋮ (góc phải trên) → Settings → Theme.
+# Dashboard (src/app/theme.py) đọc giao diện đang bật và đổi bảng màu tương ứng.
+[theme]
+base = "dark"
+font = "sans serif"
+
+[theme.light]
+backgroundColor = "#F8FAFC"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#0F172A"
+primaryColor = "#2563EB"
+
+[theme.dark]
+backgroundColor = "#080505"
+secondaryBackgroundColor = "#170F0E"
+textColor = "#F3EEED"
+primaryColor = "#FF5A47"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[client]
+toolbarMode = "minimal"

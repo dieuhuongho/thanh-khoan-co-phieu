@@ -1,0 +1,12 @@
+.env
+data_raw/
+data_clean/
+logs/
+nop_bai/
+*.zip
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+.claude/
+skill.md
