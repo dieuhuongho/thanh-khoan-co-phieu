@@ -13,6 +13,7 @@ import pandas as pd  # noqa: E402
 import plotly.graph_objects as go  # noqa: E402
 import streamlit as st  # noqa: E402
 
+from src.analytics import forecast_live as FL  # noqa: E402
 from src.analytics import forecast_replay as FR  # noqa: E402
 from src.app import data as D  # noqa: E402
 from src.app import theme as T  # noqa: E402
@@ -89,6 +90,18 @@ def _forecast(mtime: float) -> dict | None:
     return FR.load()
 
 
+@st.cache_data(show_spinner=False)
+def _live_model(mtime: float) -> dict | None:
+    """Đọc mô hình đã học từ các phiên trước; mtime để đọc lại khi file đổi."""
+    return FL.load()
+
+
+@st.cache_resource(show_spinner=False, max_entries=1)
+def _live_panel(day: str) -> FL.LivePanel:
+    """Bộ đọc dần dùng chung cho mọi người xem: mỗi lần chỉ đọc phần dữ liệu mới ghi."""
+    return FL.LivePanel(day)
+
+
 METHOD_LABEL = {"Logistic": "Logistic (chính)", "GradientBoosting": "Gradient Boosting", "Baseline": "Baseline"}
 EVAL_METHODS = {"Baseline (kém hiện tại)": "Baseline", "Logistic": "Logistic", "GradientBoosting": "Gradient Boosting"}
 COEF_NAMES = {"spread_ma15": "Spread TB 15 phút", "spread_bps": "Spread hiện tại", "log_depth": "Độ sâu (log)",
@@ -126,6 +139,73 @@ def hit_text(top: list[dict] | None) -> str:
     return f"{right}/{known}" + (f" ({len(top) - known} chưa rõ)" if known < len(top) else "")
 
 
+def outcome_html(y: int | None) -> str:
+    if y is None:
+        return f'<span style="color:{T.MUTED}">Chưa rõ</span>'
+    if y:
+        return f'<span style="color:{T.UP};font-weight:700">Khô · đúng</span>'
+    return f'<span style="color:{T.DOWN};font-weight:700">Không khô · sai</span>'
+
+
+def render_live() -> None:
+    """Dự báo từ sổ lệnh mới nhất bằng mô hình học sẵn, kèm đối chiếu lần dự báo trước đó."""
+    html('<div class="sec"><b>Dự báo từ dữ liệu mới nhất</b><span>mô hình học từ các phiên trước · '
+         'sổ lệnh của phiên mới</span></div>')
+    model = _live_model(FL.MODEL_PATH.stat().st_mtime) if FL.MODEL_PATH.exists() else None
+    if model is None:
+        html('<div class="note fc">Chưa có mô hình học sẵn. Tạo bằng lệnh '
+             '<code>python -m src.analytics.forecast_live</code>.</div>')
+        return
+    learned = model["train_days"]
+    day = FL.live_day(model)
+    panel = _live_panel(day).update() if day else pd.DataFrame()
+    if panel.empty:
+        html(f'<div class="note fc">Chưa có phiên nào sau {dmy(learned[-1])} để dự báo. Phần này hoạt động khi bộ ghi đang '
+             'chạy trên máy mở dashboard; bên dưới là kết quả kiểm tra các phiên trước.</div>')
+        return
+    res = FL.forecast(panel, model)
+    now = pd.Timestamp.now(tz=res["last"].tz)
+    cells = res["exchanges"]
+    current = any(c["top"] and FL.is_current(c["when"], now) for c in cells.values())
+    state = (f'<b style="color:{T.UP}">● Đang dự báo theo dữ liệu mới</b>' if current else
+             f'<b style="color:{T.WARN}">● Không phải dự báo cho hiện tại</b> (ngoài giờ dự báo được, chưa đủ 20 phút dữ '
+             'liệu hoặc bộ ghi đã dừng)')
+    html(f'<div class="note fc">{state}. Dữ liệu phiên <b>{dmy(day)}</b>, phút hoàn chỉnh gần nhất '
+         f'<b>{res["last"]:%H:%M}</b>; dashboard tính lúc {now:%H:%M:%S %d/%m}. Mô hình và ngưỡng học từ {len(learned)} phiên '
+         f'({dmy(learned[0], "%d/%m")} đến {dmy(learned[-1], "%d/%m")}) và <b>không học từ phiên này</b>. Bật "Tự cập nhật 30 '
+         'giây" ở đầu trang để danh sách đổi theo dữ liệu mới. Phần này không đổi theo bộ lọc ngày và sàn.</div>')
+    method = st.segmented_control("Cách dự báo mới nhất", list(FL.METHODS), default="Logistic", key="fl_method",
+                                  format_func=METHOD_LABEL.get) or "Logistic"
+    horizon = pd.Timedelta(minutes=model["horizon_min"])
+    for col, ex in zip(st.columns(len(FR.EXCHANGES), gap="medium"), FR.EXCHANGES):
+        cell = cells[ex]
+        with col:
+            top = cell["top"].get(method)
+            span = f'{cell["when"]:%H:%M} → khoảng {cell["when"] + horizon:%H:%M}' if cell["when"] is not None else "–"
+            html(f'<div class="sec"><b>{ex} · 5 mã nguy cơ cao nhất</b><span>{span}</span></div>')
+            if not top:
+                html(f'<div class="note fc">Có {cell["n"]} mã đủ điều kiện (cần ít nhất {FR.MIN_CANDIDATES} mã, mỗi mã có từ '
+                     '20 phút dữ liệu) nên chưa xếp hạng.</div>')
+            else:
+                html(simple_table(["#", "Mã", "Giờ", "Hiện tại", "Điểm"],
+                                  [[str(i), f'<b>{r["symbol"]}</b>', f'{r["t"]:%H:%M}',
+                                    "Đã khô" if r["now_dry"] else "Chưa khô", vn(r["score"], 2)]
+                                   for i, r in enumerate(top, 1)], 2))
+                html(f'<div class="note fc">Xếp từ {vn(cell["n"])} mã đủ điều kiện.</div>')
+            old = cell["check"].get(method)
+            if old:
+                html(f'<div class="sec"><b>Đối chiếu dự báo lúc {cell["check_when"]:%H:%M}</b>'
+                     f'<span>đúng {hit_text(old)}</span></div>')
+                html(simple_table(["#", "Mã", "Lúc dự báo", "Thực tế"],
+                                  [[str(i), f'<b>{r["symbol"]}</b>', "Đã khô" if r["now_dry"] else "Chưa khô",
+                                    outcome_html(r["y"])] for i, r in enumerate(old, 1)], 2))
+    html('<div class="note fc"><b>Đọc kết quả thế nào:</b> điểm chỉ dùng để xếp hạng trong cùng một cách dự báo; điểm '
+         'Logistic chưa được kiểm tra như một xác suất. "Đã khô" nghĩa là mã đã vượt ngưỡng ngay lúc dự báo, nên dự báo chủ '
+         'yếu cho biết mã có <b>tiếp tục khô</b> hay không. Phần đối chiếu dùng mô hình này chấm lại bằng dữ liệu tới đúng lúc '
+         'đó; một lần đúng hay sai chỉ là ví dụ, kết luận phải dựa vào kết quả kiểm tra nhiều phiên bên dưới. Chỉ dự '
+         'báo khi 15 phút sau vẫn trong giờ khớp lệnh liên tục.</div>')
+
+
 def render_replay(fc: dict) -> None:
     """Xem lại dự báo: chọn ngày, giờ, cách dự báo; hiện 5 mã mỗi sàn và kết quả thật khoảng 15 phút sau."""
     replay = fc["replay"]
@@ -153,14 +233,8 @@ def render_replay(fc: dict) -> None:
                 continue
             rows = []
             for i, r in enumerate(top, 1):
-                if r["y"] is None:
-                    result = f'<span style="color:{T.MUTED}">Chưa rõ</span>'
-                elif r["y"]:
-                    result = f'<span style="color:{T.UP};font-weight:700">Khô · đúng</span>'
-                else:
-                    result = f'<span style="color:{T.DOWN};font-weight:700">Không khô · sai</span>'
                 rows.append([str(i), f'<b>{r["symbol"]}</b>', r["t"],
-                             "Đã khô" if r["now_dry"] else "Chưa khô", result])
+                             "Đã khô" if r["now_dry"] else "Chưa khô", outcome_html(r["y"])])
             html(simple_table(["#", "Mã", "Giờ", "Lúc dự báo", "Thực tế"], rows, 2))
             html(f'<div class="note fc">Xếp từ {vn(cell["n"])} mã đủ điều kiện. Trong {vn(cell["n_known"])} mã biết kết quả '
                  f'của sàn này, {pct(cell["dry_rate"])} khô thanh khoản.</div>')
@@ -251,13 +325,15 @@ def train_button() -> None:
 
 
 def render_forecast() -> None:
-    """Tab Dự báo: hiện kết quả tính sẵn, xem lại theo ngày; không huấn luyện khi mở trang."""
+    """Tab Dự báo: dự báo từ dữ liệu mới nhất, rồi kết quả kiểm tra tính sẵn; không huấn luyện khi mở trang."""
     html('<div class="sec first"><b>Dự báo khô thanh khoản · 15 phút tới</b>'
          '<span>đánh giá walk-forward theo ngày · không dự báo giá</span></div>')
     html('<div class="note fc">Một mã được coi là <b>khô thanh khoản</b> sau 15 phút nếu spread vượt P90, hoặc độ sâu dưới '
          'P10 của <b>chính mã đó</b>, hoặc sổ lệnh chỉ còn một phía. Chỉ xét mã đang có sổ lệnh <b>hai phía</b>. Khi đánh '
          'giá và xem lại, ngưỡng và mô hình chỉ học từ các ngày trước đó. Baseline: <i>"mã đang kém nhất so với ngưỡng '
          'của nó thì 15 phút sau vẫn kém"</i>. Công cụ học thuật, không phải khuyến nghị đầu tư.</div>')
+    render_live()
+    html('<div class="sec"><b>Kiểm tra mô hình trên các phiên trước</b><span>để biết dự báo đáng tin đến đâu</span></div>')
     fresh = st.session_state.get("fc_new")
     fc = fresh or (_forecast(FR.RESULT_PATH.stat().st_mtime) if FR.RESULT_PATH.exists() else None)
     if fc is None:

@@ -40,7 +40,7 @@ sổ lệnh mỏng, lệnh lớn phải khớp ở giá xấu hơn. Phần chên
 - **Cảnh báo:** khóa thanh khoản, không đủ chỗ trong 3 mức giá, spread bất thường. Mỗi loại ghi rõ ngưỡng.
 - **Vị trí so với thị trường:** mã đang xem tốt hơn bao nhiêu % số mã cùng sàn và cùng quy mô.
 - **So sánh 2–5 mã:** đường cong chi phí, bảng chỉ số, kết quả qua nhiều phiên.
-- **Dự báo khô thanh khoản sau 15 phút:** hiện sẵn kết quả đánh giá so với baseline và cho xem lại dự báo theo ngày,
+- **Dự báo khô thanh khoản sau 15 phút:** dự báo từ sổ lệnh mới nhất khi bộ ghi đang chạy; hiện sẵn kết quả đánh giá so với baseline và cho xem lại dự báo theo ngày,
   giờ, kèm kết quả thật.
 - **Bộ ghi thời gian thực:** tự đăng ký lại hoặc kết nối lại khi mất tin, có thông báo Windows.
 
@@ -171,7 +171,7 @@ python -m src.ssi_api.history --from 2026-11-23 --to 2026-11-23 --universe vn30
 | Trong phiên | Spread theo phút và bản đồ nhiệt 15 phút |
 | Kiểm chứng | 7 bất biến tài chính và chất lượng dữ liệu đã ghi |
 | Phương pháp | Công thức và giới hạn |
-| Dự báo | Kết quả đánh giá tính sẵn, xem lại dự báo theo ngày và giờ, hệ số của mô hình (mục 9) |
+| Dự báo | Dự báo từ dữ liệu mới nhất, kết quả đánh giá tính sẵn, xem lại dự báo theo ngày và giờ, hệ số của mô hình (mục 9) |
 
 **Ảnh chụp mới nhất của một ngày đã xong thường là sau giờ đóng cửa.** Dashboard ghi chú khi không còn mã nào trong giờ khớp
 lệnh liên tục. Đừng dùng ảnh này để kết luận về thanh khoản trong phiên; hãy xem phần "Qua nhiều phiên" trong tab So sánh, phần
@@ -208,15 +208,17 @@ src/
 ├── analytics/
 │   ├── sanity.py          7 bất biến tài chính
 │   ├── liquidity_ml.py    Đặc trưng, nhãn, mô hình, đánh giá walk-forward
-│   └── forecast_replay.py Tính sẵn dự báo và phần xem lại theo ngày
+│   ├── forecast_replay.py Tính sẵn dự báo và phần xem lại theo ngày
+│   └── forecast_live.py   Dự báo từ sổ lệnh mới nhất bằng mô hình học sẵn
 └── app/
     ├── dashboard.py       Giao diện Streamlit
     ├── data.py            Lớp dữ liệu, cảnh báo, xếp hạng, so sánh
     ├── multiday.py        Tóm tắt và so sánh nhiều phiên
     ├── theme.py           Màu, font, CSS
     └── background.py      Nền động và đổi giao diện
-tests/                     76 kiểm thử tự động
+tests/                     85 kiểm thử tự động
 results/forecast.json      Kết quả dự báo tính sẵn mà dashboard đọc
+results/live_model.json    Mô hình logistic và ngưỡng đã học, dùng cho dự báo từ dữ liệu mới nhất
 ```
 
 ## 7. Dữ liệu
@@ -329,8 +331,9 @@ mua và giá bán thuộc hai bậc khác nhau, số bước được đếm ri�
 
 ## 9. Dự báo khô thanh khoản
 
-Khi mở tab Dự báo, dashboard **chỉ đọc** `results/forecast.json` nên hiện ngay và không cần huấn luyện. Hai lệnh dưới đây
-dùng mọi ngày có sổ lệnh để tính lại:
+Tab Dự báo có hai phần và không huấn luyện khi mở trang: **dự báo từ dữ liệu mới nhất** (mục 9.3) và **kết quả kiểm tra**
+đọc từ `results/forecast.json`. Hai lệnh dưới đây dùng mọi ngày có sổ lệnh, **kể cả phiên đang ghi dở**, để tính lại kết
+quả kiểm tra:
 
 ```powershell
 python -m src.analytics.forecast_replay   # ghi đè results/forecast.json (dashboard đọc file này)
@@ -394,10 +397,29 @@ Nút này huấn luyện lại và chỉ hiện kết quả trong cửa sổ đa
 Windows. Trên Linux (VPS, Streamlit Cloud), nút được ẩn để tránh hết RAM. Nếu cần đổi, đặt biến môi trường `NA01_ALLOW_TRAIN` trước khi
 chạy dashboard: `1` để hiện, `0` để ẩn. Không bật nút này trên VPS 2 GB.
 
+### 9.3. Dự báo từ dữ liệu mới nhất
+
+`results/live_model.json` lưu hồi quy logistic và ngưỡng riêng từng mã, học từ đúng các phiên trong `results/forecast.json`
+(9 phiên 16/11–27/11). Dashboard dùng mô hình này để chấm điểm sổ lệnh của phiên mới nhất **sau** các phiên đã học. Mô hình không
+học từ phiên đang được dự báo. Cách dự báo là logistic hoặc baseline; Gradient Boosting chỉ có ở phần kiểm tra.
+
+```powershell
+python -m src.analytics.forecast_live     # học lại, ghi đè results/live_model.json
+```
+
+- **Cập nhật:** bật "Tự cập nhật 30 giây" khi bộ ghi đang chạy. Dashboard chỉ đọc phần mới ghi và chỉ dùng các phút đã kết thúc,
+  nên danh sách đổi khoảng mỗi phút. Không có phiên mới (ví dụ bản web chỉ có dữ liệu đã lưu) thì phần này báo chưa thể dự báo.
+- **Điều kiện:** mỗi mã cần ít nhất 20 phút dữ liệu **tính tới lúc dự báo**, sổ lệnh hai phía và ngưỡng đã học. Chỉ dự báo khi 15 phút
+  sau vẫn trong giờ khớp lệnh liên tục. Khi dự báo cũ hơn 3 phút, dashboard ghi rõ đó không phải dự báo cho hiện tại.
+- **Đối chiếu:** dashboard dùng mô hình chấm lại thời điểm cách phút mới nhất ít nhất 18 phút (15 phút và 3 phút dung sai), chỉ với dữ
+  liệu tới lúc đó, rồi so với kết quả thật. Các danh sách không được lưu lại khi dự báo. Một lần đối chiếu chỉ là ví dụ.
+- **Điểm logistic** chỉ dùng để xếp hạng, chưa được kiểm tra như một xác suất. Nhiều mã được chọn có thể đã khô sẵn, nên giới hạn nêu ở
+  mục 9.1 vẫn áp dụng.
+
 ## 10. Kiểm thử và kiểm chứng
 
 ```powershell
-python -m pytest -q                                  # kết quả mong đợi: 76 passed
+python -m pytest -q                                  # kết quả mong đợi: 85 passed
 python -m src.analytics.sanity                       # ngày mới nhất
 python -m src.analytics.sanity --day 2026-11-25      # một ngày cụ thể
 ```
@@ -442,7 +464,8 @@ một ngày:
 - **Lỗi đơn vị giá trong dữ liệu cũ:** 449/2.321.690 dòng (0,019%) của DKC và HHN ghi 100 đ thành 100.000 đ, gồm 447 dòng ngày
   17/11 và 2 dòng ở ngày 20/11, 25/11. Các dòng này đều là sổ lệnh một phía nên không được dùng để tính spread và chi phí. Không
   dùng độ sâu của DKC và HHN trong ngày 17/11.
-- **Dự báo tính sẵn không tự cập nhật** khi có phiên mới. Muốn cập nhật thì chạy lại `forecast_replay`.
+- **Kết quả kiểm tra và mô hình học sẵn không tự học thêm** khi có phiên mới. Muốn cập nhật thì chạy lại `forecast_replay` rồi
+  `forecast_live`. Dự báo từ dữ liệu mới nhất chỉ chấm điểm dữ liệu mới bằng mô hình đã học.
 - **Chưa tính** phí giao dịch, thuế, lô giao dịch và phản ứng của thị trường trước lệnh lớn.
 - **Chưa biết lịch nghỉ lễ** và chưa tự tải lại danh sách mã trong phiên.
 - **Không nên dùng để** dự báo giá, tự động ra quyết định mua bán, hoặc coi chi phí ước tính là giá khớp chắc chắn.

@@ -153,12 +153,8 @@ FIELDS_INTRADAY = ["bidPrice1", "bidVol1", "bidPrice2", "bidVol2", "bidPrice3", 
 
 def intraday_from_rest(path: Path, step_s: float = 60.0) -> pd.DataFrame:
     """Lấy mẫu 1 ảnh mỗi `step_s` giây từ rest_snapshots.jsonl, chỉ giữ các cột sổ lệnh."""
-    from src.finance.market import is_stock, normalize_exchange, session_from_clock
-
     import gzip
 
-    rows, last_kept = [], None
-    exch_cache: dict[str, str] = {}
     opener = gzip.open if str(path).endswith(".gz") else open
 
     def lines():
@@ -169,26 +165,37 @@ def intraday_from_rest(path: Path, step_s: float = 60.0) -> pd.DataFrame:
         except (EOFError, OSError):
             return
 
-    for line in lines():
-            if '"rows"' not in line:
+    return intraday_from_lines(lines(), step_s, {})
+
+
+def intraday_from_lines(lines, step_s: float, state: dict) -> pd.DataFrame:
+    """Như intraday_from_rest nhưng nhận từng dòng; `state` nhớ mốc lấy mẫu để lần sau đọc tiếp phần mới."""
+    from src.finance.market import is_stock, normalize_exchange, session_from_clock
+
+    rows = []
+    exch_cache: dict[str, str] = state.setdefault("exchange", {})
+    for line in lines:
+        if '"rows"' not in line:
+            continue
+        try:
+            rec = json.loads(line)
+        except ValueError:
+            continue
+        ts = datetime.fromisoformat(rec["recv_ts"])
+        state["seen"] = ts
+        last_kept = state.get("kept")
+        if last_kept is not None and (ts - last_kept).total_seconds() < step_s:
+            continue
+        state["kept"] = ts
+        for r in rec.get("rows") or []:
+            if not isinstance(r, dict) or not r.get("symbol"):
                 continue
-            try:
-                rec = json.loads(line)
-            except ValueError:
+            if r.get("stockType") not in (None, "", "ST") and not is_stock(r):
                 continue
-            ts = datetime.fromisoformat(rec["recv_ts"])
-            if last_kept is not None and (ts - last_kept).total_seconds() < step_s:
-                continue
-            last_kept = ts
-            for r in rec.get("rows") or []:
-                if not isinstance(r, dict) or not r.get("symbol"):
-                    continue
-                if r.get("stockType") not in (None, "", "ST") and not is_stock(r):
-                    continue
-                sym = r["symbol"]
-                if sym not in exch_cache:
-                    exch_cache[sym] = normalize_exchange(r) or "HOSE"
-                rows.append([ts, sym, exch_cache[sym]] + [r.get(f) for f in FIELDS_INTRADAY])
+            sym = r["symbol"]
+            if sym not in exch_cache:
+                exch_cache[sym] = normalize_exchange(r) or "HOSE"
+            rows.append([ts, sym, exch_cache[sym]] + [r.get(f) for f in FIELDS_INTRADAY])
     if not rows:
         return pd.DataFrame()
     df = pd.DataFrame(rows, columns=["recv_ts", "symbol", "exchange"] + FIELDS_INTRADAY)
