@@ -283,17 +283,18 @@ chứng khoán khác có mã dài hơn.
 | 25/11/2026 | 1.293 | 4.380 | 365 | Đủ thời gian |
 | 26/11/2026 | 1.152 | 3.780 | 315 | Bắt đầu 9:49 |
 | 27/11/2026 | 1.256 | 4.128 | 345 | Trước 9:42 chỉ có dưới 50 mã do SSI từ chối phần lớn yêu cầu đăng ký |
+| 30/11/2026 | 1.300 | 4.379 | 365 | Đủ thời gian; đăng ký theo sàn |
 
 Ngày 24/11 không nhận được tin nào và SSI cũng không trả nến VN30, nên không tính là một phiên.
 
 ### 7.5. Gói dữ liệu kèm bài nộp
 
-Dữ liệu gốc của 9 phiên khoảng 863 MB, phần lớn là ảnh VN30 mỗi 5 giây. Gói nộp kèm:
+Dữ liệu gốc của 10 phiên khoảng 951 MB, phần lớn là ảnh VN30 mỗi 5 giây. Gói nộp kèm:
 
-- **Giữ nguyên** ảnh toàn thị trường và các file nhỏ của cả 9 phiên.
+- **Giữ nguyên** ảnh toàn thị trường và các file nhỏ của cả 10 phiên.
 - **Lấy thưa** `rest_snapshots.jsonl`: giữ một ảnh sau mỗi 50 giây trở lên, đúng quy tắc phần dự báo dùng khi đọc file, và giữ
   thêm ảnh cuối ngày. Khi đóng gói đã so dữ liệu VN30 mà phần dự báo đọc được từ file gốc và file lấy thưa: giống nhau ở cả
-  9 phiên.
+  10 phiên.
 - Vì lấy thưa, tab Kiểm chứng hiện **ít ảnh VN30 hơn** bảng 7.4. Biểu đồ trong phiên của các mã VN30 có thể lệch nhẹ.
 
 ## 8. Phương pháp tính
@@ -340,8 +341,9 @@ python -m src.analytics.forecast_replay   # ghi đè results/forecast.json (dash
 python -m src.analytics.liquidity_ml      # in bảng đánh giá, ghi đè data_clean/ml_results.json
 ```
 
-Với đủ 9 phiên, một lần đo phần tính toán trên Windows (16 nhân CPU) dùng **2,92 GB RAM** lúc cao nhất (Windows cấp
-phát tới 4,00 GB) và mất 164 giây. Một lần chạy `forecast_replay` khác mất 232 giây. Chưa đo trên Linux.
+Với 9 phiên đầu, một lần đo phần tính toán trên Windows (16 nhân CPU) dùng **2,92 GB RAM** lúc cao nhất (Windows cấp
+phát tới 4,00 GB) và mất 164 giây. Với 10 phiên, một lần chạy `forecast_replay` mất 204 giây và `liquidity_ml` mất 248
+giây; chưa đo RAM. Chưa đo trên Linux.
 
 - **Câu hỏi:** mã đang có sổ lệnh hai phía có bị khô thanh khoản sau 15 phút không?
 - **Nhãn khô:** sau 15 phút (chấp nhận lệch tối đa 3 phút), spread vượt P90, hoặc độ sâu dưới P10 của chính mã, hoặc sổ lệnh chỉ
@@ -354,21 +356,24 @@ phát tới 4,00 GB) và mất 164 giây. Một lần chạy `forecast_replay` k
 - **Đánh giá walk-forward:** chỉ học các ngày trước ngày kiểm tra, không xáo trộn. Precision@5 là tỷ lệ đúng trong 5 mã có điểm
   cao nhất ở mỗi phút. Lift bằng Precision@5 chia cho tỷ lệ khô chung.
 
-**Kết quả gộp** của 8 ngày kiểm tra (1.486.500 dòng, 39,1% có nhãn khô):
+Đánh giá dùng **10 phiên** (16/11–30/11). Phiên đầu chỉ dùng để học, nên có 9 ngày kiểm tra.
+
+**Kết quả gộp** của 9 ngày kiểm tra (1.699.584 dòng, 37,9% có nhãn khô):
 
 | Mô hình | AUC-PR | Precision@5 | Lift |
 |---|---:|---:|---:|
-| **Baseline** | **0,849** | **96,3%** | **2,46** |
-| Gradient Boosting | 0,810 | 93,2% | 2,39 |
-| Hồi quy logistic | 0,621 | 90,7% | 2,32 |
+| **Baseline** | **0,844** | **96,3%** | **2,54** |
+| Gradient Boosting | 0,812 | 93,9% | 2,48 |
+| Hồi quy logistic | 0,618 | 91,2% | 2,41 |
 
-**Tính gộp, chưa mô hình nào hơn baseline.** Gradient Boosting có AUC-PR cao hơn baseline ở 6/8 ngày, nhưng Precision@5 chỉ cao
-hơn ở 2/8 ngày. Kết quả này chưa đủ để kết luận mô hình tốt hơn. Để giảm rủi ro quá khớp, dự án chia dữ liệu theo ngày, so với
+**Tính gộp, chưa mô hình nào hơn baseline.** Nếu tính từng ngày, Gradient Boosting có AUC-PR cao hơn baseline ở 7/9 ngày và
+Precision@5 cao hơn ở 3/9 ngày. Nếu xếp hạng riêng trên HOSE, Precision@5 của Gradient Boosting là 90,3%, của baseline là
+89,4%; ở HNX và UPCOM, baseline cao hơn. Kết quả này chưa đủ để kết luận mô hình tốt hơn. Để giảm rủi ro quá khớp, dự án chia dữ liệu theo ngày, so với
 baseline và báo cáo mọi ngày kiểm tra. Các dòng gần nhau có tương quan, nên số dòng lớn không có nghĩa là có nhiều quan sát độc lập.
 
 ### 9.1. Xem lại dự báo theo ngày
 
-Người xem chọn một ngày từ 17/11 đến 27/11 (trừ các ngày không có dữ liệu), một trong bốn giờ **10:00, 11:00, 13:30, 14:00**
+Người xem chọn một ngày từ 17/11 đến 30/11 (trừ các ngày không có dữ liệu), một trong bốn giờ **10:00, 11:00, 13:30, 14:00**
 và một trong ba cách dự báo. Dashboard hiện 5 mã có điểm cao nhất của mỗi sàn, trạng thái lúc dự báo và kết quả thật khoảng 15
 phút sau. Đây là **xem lại quá khứ**, không phải dự báo cho ngày đang xem.
 
@@ -380,16 +385,18 @@ phút sau. Đây là **xem lại quá khứ**, không phải dự báo cho ngày
 - Bốn giờ được chọn trước, giống nhau cho mọi ngày. Sàn có dưới 10 mã đủ điều kiện thì không xếp hạng.
 - Mã có dưới 20 phút dữ liệu **tính trên cả ngày** bị loại. Đây là bước lọc khi xem lại, chưa thể biết trước vào lúc dự báo trực tiếp.
 
-Kết quả cộng của 96 danh sách (8 ngày × 4 giờ × 3 sàn), mỗi cách dự báo chọn 480 lượt mã:
+Kết quả cộng của 108 danh sách (9 ngày × 4 giờ × 3 sàn), mỗi cách dự báo chọn 540 lượt mã:
 
 | Cách dự báo | Dự báo đúng | Đã khô ngay lúc dự báo |
 |---|---:|---:|
-| Baseline | 456/480 (95,0%) | 480/480 (100%) |
-| Gradient Boosting | 451/480 (94,0%) | 472/480 (98,3%) |
-| Hồi quy logistic | 433/480 (90,2%) | 462/480 (96,2%) |
+| Baseline | 507/540 (93,9%) | 540/540 (100%) |
+| Gradient Boosting | 509/540 (94,3%) | 532/540 (98,5%) |
+| Hồi quy logistic | 489/540 (90,6%) | 522/540 (96,7%) |
+
+Gradient Boosting chỉ đúng nhiều hơn baseline 2 lượt ở bốn giờ xem lại. Kết luận vẫn dựa vào bảng kết quả gộp ở trên.
 
 **Gần như mọi mã được chọn đã khô sẵn.** Vì vậy tỷ lệ đúng cao chủ yếu cho thấy tình trạng khô thường kéo dài, **không chứng minh
-mô hình cảnh báo sớm được một mã đang bình thường sắp khô**. Một mã có thể được chọn nhiều lần, nên 480 lượt không độc lập với nhau.
+mô hình cảnh báo sớm được một mã đang bình thường sắp khô**. Một mã có thể được chọn nhiều lần, nên 540 lượt không độc lập với nhau.
 
 ### 9.2. Nút "Chạy dự báo"
 
@@ -399,16 +406,23 @@ chạy dashboard: `1` để hiện, `0` để ẩn. Không bật nút này trên
 
 ### 9.3. Dự báo từ dữ liệu mới nhất
 
-`results/live_model.json` lưu hồi quy logistic và ngưỡng riêng từng mã, học từ đúng các phiên trong `results/forecast.json`
-(9 phiên 16/11–27/11). Dashboard dùng mô hình này để chấm điểm sổ lệnh của phiên mới nhất **sau** các phiên đã học. Mô hình không
+`results/live_model.json` lưu hồi quy logistic và ngưỡng riêng từng mã, học từ **9 phiên 16/11–27/11** trước khi có phiên 30/11.
+Phần đánh giá trong `results/forecast.json` dùng **10 phiên**, còn mô hình này **được giữ nguyên, không học từ 30/11**, để
+phiên 30/11 luôn là dữ liệu mới đối với phần dự báo trực tiếp. Dashboard dùng mô hình này để chấm điểm sổ lệnh của phiên mới nhất **sau** các phiên đã học. Mô hình không
 học từ phiên đang được dự báo. Cách dự báo là logistic hoặc baseline; Gradient Boosting chỉ có ở phần kiểm tra.
 
 ```powershell
 python -m src.analytics.forecast_live     # học lại, ghi đè results/live_model.json
 ```
 
+**Lưu ý:** lệnh trên học mọi phiên có trong `results/forecast.json`. Với file hiện tại, lệnh sẽ học cả 30/11. Khi đó mô hình không
+còn giống bản đã dùng để dự báo ngày 30/11, và dashboard chỉ dự báo tiếp khi có phiên sau 30/11. Không cần chạy lệnh này để xem
+sản phẩm.
+
 - **Cập nhật:** bật "Tự cập nhật 30 giây" khi bộ ghi đang chạy. Dashboard chỉ đọc phần mới ghi và chỉ dùng các phút đã kết thúc,
-  nên danh sách đổi khoảng mỗi phút. Không có phiên mới (ví dụ bản web chỉ có dữ liệu đã lưu) thì phần này báo chưa thể dự báo.
+  nên danh sách đổi khoảng mỗi phút. Khi bộ ghi không chạy (ví dụ bản web chỉ có dữ liệu
+  đã lưu), phần này hiện lần dự báo cuối của phiên 30/11 và ghi rõ **không phải dự báo cho hiện tại**. Nếu không có phiên nào sau
+  các phiên đã học, phần này báo chưa thể dự báo.
 - **Điều kiện:** mỗi mã cần ít nhất 20 phút dữ liệu **tính tới lúc dự báo**, sổ lệnh hai phía và ngưỡng đã học. Chỉ dự báo khi 15 phút
   sau vẫn trong giờ khớp lệnh liên tục. Khi dự báo cũ hơn 3 phút, dashboard ghi rõ đó không phải dự báo cho hiện tại.
 - **Đối chiếu:** dashboard dùng mô hình chấm lại thời điểm cách phút mới nhất ít nhất 18 phút (15 phút và 3 phút dung sai), chỉ với dữ
@@ -435,7 +449,7 @@ một ngày:
 6. Chi phí không giảm khi lệnh lớn hơn.
 7. Chi phí bán không nhỏ hơn nửa spread.
 
-**Kết quả:** 8/9 phiên đạt 7/7. Phiên **17/11 đạt 6/7** vì lỗi đơn vị giá ở DKC và HHN. Lỗi trong code đã được sửa, còn dữ liệu thô
+**Kết quả:** 9/10 phiên đạt 7/7. Phiên **17/11 đạt 6/7** vì lỗi đơn vị giá ở DKC và HHN. Lỗi trong code đã được sửa, còn dữ liệu thô
 được giữ nguyên, nên `sanity --day 2026-11-17` **vẫn báo không đạt**.
 
 ## 11. Xử lý lỗi thường gặp
@@ -457,15 +471,17 @@ một ngày:
 ## 12. Giới hạn đã biết
 
 - **Chỉ thấy 3 mức giá.** Chi phí của lệnh không đủ chỗ là cận dưới. "Không đủ chỗ" không có nghĩa là không bán được.
-- **Chỉ có 9 phiên**, trong đó nhiều phiên chưa trọn vẹn (bảng 7.4). Dự án chỉ có sổ lệnh từ khi bộ ghi chạy, không bù được các
+- **Chỉ có 10 phiên**, trong đó nhiều phiên chưa trọn vẹn (bảng 7.4). Dự án chỉ có sổ lệnh từ khi bộ ghi chạy, không bù được các
   phiên trước đó.
 - **Số mã UPCOM mỗi ngày khác nhau**, nên không so trực tiếp số liệu gộp ba sàn giữa các ngày.
 - **Đăng ký theo sàn (từ 27/11):** mã không có thay đổi sổ lệnh có thể không xuất hiện. Cách đăng ký này khác các phiên trước.
-- **Lỗi đơn vị giá trong dữ liệu cũ:** 449/2.321.690 dòng (0,019%) của DKC và HHN ghi 100 đ thành 100.000 đ, gồm 447 dòng ngày
+- **Lỗi đơn vị giá trong dữ liệu cũ:** ở 9 phiên 16/11–27/11, 449/2.321.690 dòng (0,019%) là dòng của DKC và HHN bị ghi 100 đ
+  thành 100.000 đ, gồm 447 dòng ngày
   17/11 và 2 dòng ở ngày 20/11, 25/11. Các dòng này đều là sổ lệnh một phía nên không được dùng để tính spread và chi phí. Không
-  dùng độ sâu của DKC và HHN trong ngày 17/11.
-- **Kết quả kiểm tra và mô hình học sẵn không tự học thêm** khi có phiên mới. Muốn cập nhật thì chạy lại `forecast_replay` rồi
-  `forecast_live`. Dự báo từ dữ liệu mới nhất chỉ chấm điểm dữ liệu mới bằng mô hình đã học.
+  dùng độ sâu của DKC và HHN trong ngày 17/11. Ở ảnh toàn thị trường ngày 30/11, không có dòng nào có giá mua hoặc bán cao hơn 2
+  lần giá trần.
+- **Kết quả kiểm tra và mô hình học sẵn không tự học thêm** khi có phiên mới. Kết quả kiểm tra được cập nhật bằng
+  `forecast_replay`; mô hình dự báo trực tiếp được cập nhật bằng `forecast_live` (đọc lưu ý ở mục 9.3 trước khi chạy). Dự báo từ dữ liệu mới nhất chỉ chấm điểm dữ liệu mới bằng mô hình đã học.
 - **Chưa tính** phí giao dịch, thuế, lô giao dịch và phản ứng của thị trường trước lệnh lớn.
 - **Chưa biết lịch nghỉ lễ** và chưa tự tải lại danh sách mã trong phiên.
 - **Không nên dùng để** dự báo giá, tự động ra quyết định mua bán, hoặc coi chi phí ước tính là giá khớp chắc chắn.
@@ -475,5 +491,6 @@ một ngày:
 - Khóa SSI chỉ đặt trong `.env` trên máy cá nhân. `.env` đã có trong `.gitignore` và **không nằm trong gói nộp**.
 - Không đưa khóa, OTP, địa chỉ IP hay thông tin tài khoản vào mã nguồn, ảnh, báo cáo hoặc video. Nếu khóa từng bị lộ, hãy thu hồi và
   tạo khóa mới; chỉ xóa khỏi file là chưa đủ.
-- `.gitignore` không đưa `data_raw/` và `data_clean/` lên GitHub. Trước khi chia sẻ dữ liệu công khai, hãy kiểm tra điều khoản sử dụng
+- `.gitignore` trong gói mã nguồn bỏ qua `data_raw/` và `data_clean/`. Kho GitHub của dự án dùng `.gitignore` riêng để lưu bản dữ
+  liệu đã lấy thưa. Trước khi chia sẻ dữ liệu công khai, hãy kiểm tra điều khoản sử dụng
   dữ liệu của SSI.
